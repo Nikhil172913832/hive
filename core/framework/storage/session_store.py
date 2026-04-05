@@ -63,7 +63,49 @@ class SessionStore:
         Returns:
             Path to session directory
         """
+        self._validate_session_id(session_id)
         return self.sessions_dir / session_id
+
+    def _validate_session_id(self, session_id: str) -> None:
+        """Validate session ID to prevent path traversal and path injection.
+
+        Args:
+            session_id: Session identifier to validate.
+
+        Raises:
+            ValueError: If the session ID is empty or contains unsafe path content.
+        """
+        if not session_id or session_id.strip() == "":
+            raise ValueError("Session ID cannot be empty")
+
+        # Block path separators
+        if "/" in session_id or "\\" in session_id:
+            raise ValueError(
+                f"Invalid session ID format: path separators not allowed in '{session_id}'"
+            )
+
+        # Block parent directory references
+        if ".." in session_id or session_id.startswith("."):
+            raise ValueError(
+                f"Invalid session ID format: path traversal detected in '{session_id}'"
+            )
+
+        # Block absolute paths
+        if session_id.startswith("/") or (len(session_id) > 1 and session_id[1] == ":"):
+            raise ValueError(
+                f"Invalid session ID format: absolute paths not allowed in '{session_id}'"
+            )
+
+        # Block null bytes
+        if "\x00" in session_id:
+            raise ValueError("Invalid session ID format: null bytes not allowed")
+
+        # Block other dangerous special characters
+        dangerous_chars = {"<", ">", "|", "&", "$", "`", "'", '"'}
+        if any(char in session_id for char in dangerous_chars):
+            raise ValueError(
+                f"Invalid session ID format: contains dangerous characters in '{session_id}'"
+            )
 
     def get_state_path(self, session_id: str) -> Path:
         """
